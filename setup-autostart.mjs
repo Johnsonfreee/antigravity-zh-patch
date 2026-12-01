@@ -31,13 +31,22 @@ const startupVbs = path.join(__dirname, 'startup-check.vbs');
 const launchVbs = path.join(__dirname, 'launch-antigravity.vbs');
 const wscriptExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
 
+function runPowerShell(psScript, options = {}) {
+  const fullScript = "$ProgressPreference = 'SilentlyContinue'\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n" + psScript;
+  const encoded = Buffer.from(fullScript, 'utf16le').toString('base64');
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], options);
+}
+
+function writeVbsUtf16Le(filePath, content) {
+  const normalized = content.replace(/\r?\n/g, '\r\n');
+  const bom = Buffer.from([0xff, 0xfe]);
+  const body = Buffer.from(normalized, 'utf16le');
+  fs.writeFileSync(filePath, Buffer.concat([bom, body]));
+}
+
 function getSpecialFolder(name) {
   try {
-    return execFileSync(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', `[Environment]::GetFolderPath('${name}')`],
-      { encoding: 'utf8' }
-    ).trim();
+    return runPowerShell(`[Environment]::GetFolderPath('${name}')`, { encoding: 'utf8' }).trim();
   } catch (e) {
     return '';
   }
@@ -65,7 +74,7 @@ $ws = New-Object -ComObject WScript.Shell
 $sc = $ws.CreateShortcut('${lnkPath.replace(/'/g, "''")}')
 Write-Output ($sc.TargetPath + [char]9 + $sc.Arguments)
 `;
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+    const out = runPowerShell(ps, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore']
     }).trim();
@@ -87,15 +96,12 @@ $sc.Description = '${description.replace(/'/g, "''")}'
 if ('${iconPath.replace(/'/g, "''")}' -ne '') { $sc.IconLocation = '${iconPath.replace(/'/g, "''")},0' }
 $sc.Save()
 `;
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { stdio: 'inherit' });
+  runPowerShell(psScript, { stdio: 'inherit' });
 }
 
 function queryScheduledTask() {
   try {
-    execFileSync('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command',
-      `Get-ScheduledTask -TaskName '${TASK_NAME}' -ErrorAction Stop | Out-Null`
-    ], { stdio: 'ignore' });
+    runPowerShell(`Get-ScheduledTask -TaskName '${TASK_NAME}' -ErrorAction Stop | Out-Null`, { stdio: 'ignore' });
     return true;
   } catch (e) {
     return false;
@@ -109,17 +115,12 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 Register-ScheduledTask -TaskName '${TASK_NAME}' -Action $action -Trigger $trigger -Settings $settings -Description 'Antigravity 简体中文汉化开机自动检查' -Force | Out-Null
 `;
-  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
+  runPowerShell(ps, { stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 function unregisterScheduledTask() {
   try {
-    execFileSync('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-Command',
-      `Unregister-ScheduledTask -TaskName '${TASK_NAME}' -Confirm:$false -ErrorAction SilentlyContinue`
-    ], { stdio: 'ignore' });
+    runPowerShell(`Unregister-ScheduledTask -TaskName '${TASK_NAME}' -Confirm:$false -ErrorAction SilentlyContinue`, { stdio: 'ignore' });
   } catch (e) {}
 }
 
@@ -228,7 +229,7 @@ const startupContent = `Set shell = CreateObject("WScript.Shell")
 cmd = """${nodeExe}"" ""${applyScript}""${dirFlagVbs} --if-needed --quiet --kill"
 shell.Run cmd, 0, False
 `;
-fs.writeFileSync(startupVbs, startupContent, 'utf8');
+writeVbsUtf16Le(startupVbs, startupContent);
 
 deleteRunRegistryValues();
 try {
@@ -265,7 +266,7 @@ End If
 
 shell.Run """" & appExe & """" & baseArgs & extraArgs, 1, False
 `;
-fs.writeFileSync(launchVbs, launchContent, 'utf8');
+writeVbsUtf16Le(launchVbs, launchContent);
 console.log('✓ 已生成自动汉化启动脚本:', launchVbs);
 
 // 3. 创建专用快捷方式并接管桌面/开始菜单/任务栏原有 Antigravity 快捷方式
