@@ -102,6 +102,28 @@ try {
     ['Code Preview', '代码预览'],
     ['Layout Controls', '布局控制'],
     ['Terminal: Select All', '终端：全选'],
+    ['Configure global network secrets and environment variables for your cloud environments.', '为您的云端环境配置全局网络密钥和环境变量。'],
+    ['Network secrets', '网络密钥'],
+    ['+ Add secret', '+ 添加密钥'],
+    ['Never exposed inside your environment. Injected by the proxy only on requests to allowed hosts.', '不会在您的环境内部暴露，仅在向允许的主机发起请求时由代理自动注入。'],
+    ['No global network secrets saved yet.', '暂未保存全局网络密钥。'],
+    ['Environment variables', '环境变量'],
+    ['+ Add variable', '+ 添加变量'],
+    ['Available directly inside your environment. Code running in the environment can read these values.', '在您的环境内部直接可用，环境中运行的代码可以读取这些值。'],
+    ['No global environment variables saved yet.', '暂未保存全局环境变量。'],
+    ['Seasonal touches', '节日点缀'],
+    ['Small holiday details through Jan 1', '在 1 月 1 日前展示小巧的节日界面细节'],
+    ['Configure what the agent can do in local and cloud conversations.', '配置智能体在本地和云端对话中可执行的操作。'],
+    ['Cloud', '云端'],
+    ['Controls permissions for cloud conversations.', '控制云端对话的权限。'],
+    ['Default and Auto need the terminal sandbox, which isn\'t available on this host.', '“默认”和“自动”模式需要终端沙箱，但当前主机不支持该功能。'],
+    ['This undo action will not make any code changes.', '此撤消操作不会对代码进行任何更改。'],
+    ['Revert file changes', '还原文件更改'],
+    ['You can upgrade to a Google AI Ultra plan to receive higher rate limits.', '您可以升级到 Google AI Ultra 方案以获得更高的速率限制。'],
+    ['Upgrade to AI Ultra', '升级至 AI Ultra'],
+    ['Gemini API Key', 'Gemini API 密钥'],
+    ['Enter API key', '输入 API 密钥'],
+    ['Permissions cannot be changed while the agent is running', '智能体运行期间无法更改权限'],
     ['go to', 'go to']
   ];
 
@@ -110,13 +132,49 @@ try {
     nodeValue: text,
     parentElement: { nodeType: 1, tagName: 'DIV', closest: () => null }
   }));
+
+  // 额外模拟 <input placeholder="Enter API key"> 与 API Keys 复合说明节点
+  const apiKeyInput = {
+    nodeType: 1,
+    tagName: 'INPUT',
+    _attrs: { placeholder: 'Enter API key', 'aria-label': 'Gemini API key' },
+    dataset: {},
+    childNodes: [],
+    children: [],
+    closest: () => null,
+    getAttribute(name) { return this._attrs[name] ?? null; },
+    setAttribute(name, val) { this._attrs[name] = val; }
+  };
+  const apiAddNode = { nodeType: 3, nodeValue: 'Add ' };
+  const apiLinkTextNode = { nodeType: 3, nodeValue: 'your Google AI Studio key' };
+  const apiTailNode = { nodeType: 3, nodeValue: ' to use Gemini models at API pricing for chats on this computer.' };
+  const apiLinkEl = {
+    nodeType: 1,
+    tagName: 'A',
+    firstChild: apiLinkTextNode,
+    textContent: 'your Google AI Studio key'
+  };
+  const apiLinkWrap = { nodeType: 1, tagName: 'SPAN', childNodes: [apiLinkEl], children: [apiLinkEl] };
+  const apiSubtitleEl = {
+    nodeType: 1,
+    tagName: 'DIV',
+    dataset: {},
+    childNodes: [apiAddNode, apiLinkWrap, apiTailNode],
+    children: [apiLinkWrap],
+    closest: () => null,
+    getAttribute: () => null,
+    querySelector: (sel) => sel === 'a[href="https://aistudio.google.com/apikey"]' ? apiLinkEl : null
+  };
+  apiAddNode.parentElement = apiSubtitleEl;
+  apiTailNode.parentElement = apiSubtitleEl;
+
   const bodyEl = {
     nodeType: 1,
     tagName: 'BODY',
     attributes: [],
     getAttribute: () => null,
-    childNodes: textNodes,
-    children: [],
+    childNodes: [...textNodes, apiKeyInput, apiSubtitleEl],
+    children: [apiKeyInput, apiSubtitleEl],
     closest: () => null
   };
   const sandbox = {
@@ -145,7 +203,15 @@ try {
       throw new Error(`翻译校验失败: "${src}" => "${actual}" (期望 "${expected}")`);
     }
   }
-  console.log(`✓ 校验通过：语法、Node 主进程导出、注入幂等性与 ${samples.length} 项核心翻译测试全部 PASS`);
+  if (apiKeyInput._attrs.placeholder !== '输入 API 密钥' || apiKeyInput._attrs['aria-label'] !== 'Gemini API 密钥') {
+    throw new Error(`属性翻译校验失败: placeholder=${apiKeyInput._attrs.placeholder}, aria-label=${apiKeyInput._attrs['aria-label']}`);
+  }
+  const combinedApiSub = apiAddNode.nodeValue + apiLinkTextNode.nodeValue + apiTailNode.nodeValue;
+  const expectedApiSub = '添加您的 Google AI Studio 密钥，即可在此计算机的对话中按 API 定价使用 Gemini 模型。';
+  if (combinedApiSub !== expectedApiSub) {
+    throw new Error(`API Keys 复合说明校验失败: "${combinedApiSub}" !== "${expectedApiSub}"`);
+  }
+  console.log(`✓ 校验通过：语法、Node 主进程导出、注入幂等性、复合节点与 ${samples.length} 项核心翻译测试全部 PASS`);
 } finally {
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
