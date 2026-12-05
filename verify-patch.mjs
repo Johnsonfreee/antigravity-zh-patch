@@ -124,6 +124,32 @@ try {
     ['Gemini API Key', 'Gemini API 密钥'],
     ['Enter API key', '输入 API 密钥'],
     ['Permissions cannot be changed while the agent is running', '智能体运行期间无法更改权限'],
+    ['Add Context', '添加上下文'],
+    ['Select Model', '选择模型'],
+    ['Send Message Enter', '发送消息 Enter'],
+    ['Queue Message Enter', '排队发送消息 Enter'],
+    ['Queue Message (Alt+Enter)', '排队发送消息 (Alt+Enter)'],
+    ['Pin Entire Project', '置顶整个项目'],
+    ['Create New Project', '创建新项目'],
+    ['Plugin permissions', '插件权限'],
+    ['Changes plugins can make without asking.', '插件无需征询确认即可进行的更改。'],
+    ['Conversation Archived', '对话已归档'],
+    ['Conversation Unarchived', '对话已取消归档'],
+    ['From settings', '来自设置'],
+    ['Your This Computer setting', '您的本地计算机设置'],
+    ['Use Global Settings', '使用全局设置'],
+    ['Configure allowed and denied paths for file reads and writes.', '配置允许和拒绝读取及写入的文件路径。'],
+    ['When toggled on, Antigravity collects usage data to help Google enhance performance and features.', '开启后，Antigravity 将收集使用数据以帮助 Google 改进性能与功能。'],
+    ['Receive product updates, tips, and promotions from Google Antigravity via email.', '通过电子邮件接收来自 Google Antigravity 的产品更新、使用技巧和促销信息。'],
+    ['Hide name and email', '隐藏姓名和邮箱'],
+    ['Hide your name, email, and profile photo from the greeting, settings, and feedback screens.', '在欢迎界面、设置和反馈页面中隐藏您的姓名、邮箱和头像。'],
+    ['By using this app, you agree to its', '使用本应用即表示您同意'],
+    ['Side Question', '辅助提问'],
+    ['2 Side Questions', '2 条辅助提问'],
+    ['Downloads', '下载'],
+    ['Inspect element to comment', '检查元素以添加评论'],
+    ['Add screenshot to conversation', '将屏幕截图添加到对话'],
+    ['Open in external browser', '在外部浏览器中打开'],
     ['go to', 'go to']
   ];
 
@@ -133,7 +159,7 @@ try {
     parentElement: { nodeType: 1, tagName: 'DIV', closest: () => null }
   }));
 
-  // 额外模拟 <input placeholder="Enter API key"> 与 API Keys 复合说明节点
+  // 额外模拟 <input placeholder="Enter API key"> 与 API Keys / 归档提示 / 发送快捷键复合节点
   const apiKeyInput = {
     nodeType: 1,
     tagName: 'INPUT',
@@ -168,13 +194,41 @@ try {
   apiAddNode.parentElement = apiSubtitleEl;
   apiTailNode.parentElement = apiSubtitleEl;
 
+  const archPrefixNode = { nodeType: 3, nodeValue: 'View archived in the sidebar (' };
+  const archIconEl = { nodeType: 1, tagName: 'IMG', childNodes: [], children: [], getAttribute: () => null, closest: () => null };
+  const archTailNode = { nodeType: 3, nodeValue: ' Customize Sidebar).' };
+  const archToastEl = {
+    nodeType: 1,
+    tagName: 'P',
+    dataset: {},
+    childNodes: [archPrefixNode, archIconEl, archTailNode],
+    children: [archIconEl],
+    closest: () => null,
+    getAttribute: () => null,
+    querySelector: () => null
+  };
+  archPrefixNode.parentElement = archToastEl;
+  archTailNode.parentElement = archToastEl;
+
+  const sendSplitEl = {
+    nodeType: 1,
+    tagName: 'DIV',
+    dataset: {},
+    childNodes: [{ nodeType: 3, nodeValue: 'Send Message' }, { nodeType: 3, nodeValue: ' ' }, { nodeType: 3, nodeValue: 'Ctrl+Enter' }],
+    children: [],
+    textContent: 'Send Message Ctrl+Enter',
+    closest: () => null,
+    getAttribute: () => null,
+    querySelector: () => null
+  };
+
   const bodyEl = {
     nodeType: 1,
     tagName: 'BODY',
     attributes: [],
     getAttribute: () => null,
-    childNodes: [...textNodes, apiKeyInput, apiSubtitleEl],
-    children: [apiKeyInput, apiSubtitleEl],
+    childNodes: [...textNodes, apiKeyInput, apiSubtitleEl, archToastEl, sendSplitEl],
+    children: [apiKeyInput, apiSubtitleEl, archToastEl, sendSplitEl],
     closest: () => null
   };
   const sandbox = {
@@ -210,6 +264,13 @@ try {
   const expectedApiSub = '添加您的 Google AI Studio 密钥，即可在此计算机的对话中按 API 定价使用 Gemini 模型。';
   if (combinedApiSub !== expectedApiSub) {
     throw new Error(`API Keys 复合说明校验失败: "${combinedApiSub}" !== "${expectedApiSub}"`);
+  }
+  const combinedArch = archPrefixNode.nodeValue + archTailNode.nodeValue;
+  if (combinedArch !== '可在侧边栏中查看已归档对话（ 自定义侧边栏）。') {
+    throw new Error(`归档提示复合节点校验失败: "${combinedArch}"`);
+  }
+  if (sendSplitEl.textContent !== '发送消息 Ctrl+Enter') {
+    throw new Error(`发送快捷键拆分节点校验失败: "${sendSplitEl.textContent}"`);
   }
   console.log(`✓ 校验通过：语法、Node 主进程导出、注入幂等性、复合节点与 ${samples.length} 项核心翻译测试全部 PASS`);
 } finally {
